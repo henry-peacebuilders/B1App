@@ -35,8 +35,10 @@ export const FormCardPayment = forwardRef((props: Props, ref) => {
     });
     ApiHelper.get(`/donate/gateways/${props.churchId}`, "GivingApi").then((response: any) => {
       const gateways = Array.isArray(response?.gateways) ? response.gateways : [];
-      const stripeGateway = gateways.find((g: any) => g.provider?.toLowerCase() === "stripe");
-      if (stripeGateway) setGateway(stripeGateway);
+      const kingdomFundingGateway = gateways.find((g: any) => g.provider?.toLowerCase() === "kingdomfunding" && g.enabled !== false);
+      const stripeGateway = gateways.find((g: any) => g.provider?.toLowerCase() === "stripe" && g.enabled !== false);
+      const activeGateway = kingdomFundingGateway || stripeGateway;
+      if (activeGateway) setGateway(activeGateway);
     });
   };
 
@@ -65,19 +67,33 @@ export const FormCardPayment = forwardRef((props: Props, ref) => {
   };
 
   const saveCard = async (user: UserInterface, person: PersonInterface) => {
+    // Guard: Verify Stripe is available
+    if (!stripe || !elements) {
+      return { success: false, errors: ["Payment processor not initialized. Please refresh and try again."] };
+    }
+
     const cardData = elements.getElement(CardElement);
+    if (!cardData) {
+      return { success: false, errors: ["Card element not found. Please refresh and try again."] };
+    }
+
     try {
       const stripePM = await stripe.createPaymentMethod({ type: "card", card: cardData });
       if (stripePM.error) {
         return { success: false, errors: [stripePM.error.message] };
       } else {
+        // Verify gateway is configured for Stripe
+        if (!gateway || gateway.provider?.toLowerCase() !== "stripe") {
+          return { success: false, errors: ["Stripe gateway is not configured for this church."] };
+        }
+
         const pm = {
           id: stripePM.paymentMethod.id,
           personId: person.id,
           email: email,
           name: person.name.display,
           churchId: props.churchId,
-          provider: "stripe",
+          provider: gateway.provider,
           gatewayId: gateway?.id
         };
         try {

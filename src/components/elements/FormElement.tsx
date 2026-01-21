@@ -6,7 +6,7 @@ import { loadStripe, Stripe } from "@stripe/stripe-js";
 import { Loading, UserHelper, ApiHelper } from "@churchapps/apphelper";
 import { FormSubmissionEdit } from "@churchapps/apphelper-forms";
 import type { ChurchInterface } from "@churchapps/helpers";
-import { FormCardPayment } from "@/components/forms/FormCardPayment";
+import { DynamicPaymentForm } from "@/components/forms/DynamicPaymentForm";
 
 interface ElementInterface {
   id?: string;
@@ -55,15 +55,17 @@ export const FormElement = (props: Props) => {
         ApiHelper.get("/forms/standalone/" + formId + "?churchId=" + props.church.id, "MembershipApi") as Promise<FormInterface>
       ]);
 
-      // Process gateway response for Stripe
       const gateways = Array.isArray(gatewayResponse?.gateways) ? gatewayResponse.gateways : [];
       const enabledGateways = gateways.filter((g) => g && g.enabled !== false);
+      const kingdomFundingGateway = enabledGateways.find((g) => g.provider?.toLowerCase() === "kingdomfunding");
       const stripeGateway = enabledGateways.find((g) => g.provider?.toLowerCase() === "stripe");
-      if (stripeGateway?.publicKey) {
+
+      if (kingdomFundingGateway) {
+        setStripePromise(null);
+      } else if (stripeGateway?.publicKey) {
         setStripePromise(loadStripe(stripeGateway.publicKey));
       }
 
-      // Process form data
       if (formData.restricted) setAddFormId(formId);
       else setUnRestrictedFormId(formId);
       setForm(formData);
@@ -110,7 +112,7 @@ export const FormElement = (props: Props) => {
         showHeader={false}
         noBackground={true}
         stripePromise={stripePromise}
-        FormCardPaymentComponent={FormCardPayment}
+        FormCardPaymentComponent={DynamicPaymentForm}
       />
     </>
   );

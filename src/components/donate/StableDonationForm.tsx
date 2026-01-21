@@ -25,10 +25,12 @@ const StableDonationFormComponent: React.FC<Props> = (props) => {
   }, [props.donationSuccess]);
 
   // Only render when all required props are available
-  if (!props.person
-      || !props.paymentMethods
-      || !props.stripePromise) {
+  if (!props.person || props.paymentMethods === null) {
     return <div>Loading payment options...</div>;
+  }
+
+  if (!props.stripePromise) {
+    return null;
   }
 
   return (

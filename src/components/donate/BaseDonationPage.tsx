@@ -3,6 +3,7 @@
 import React from "react";
 import { loadStripe, Stripe } from "@stripe/stripe-js";
 import { StableDonationForm } from "./StableDonationForm";
+import { DonationFormKingdomFunding } from "./DonationFormKingdomFunding";
 import { RecurringDonations, StripePaymentMethod as AppHelperStripePaymentMethod } from "@churchapps/apphelper-donations";
 import { PaymentMethods } from "@churchapps/apphelper-donations";
 import { DisplayBox } from "@churchapps/apphelper";
@@ -57,6 +58,7 @@ export const BaseDonationPage: React.FC<Props> = (props) => {
   const [appName, setAppName] = React.useState<string>("");
   const [anchorEl, setAnchorEl] = React.useState<null | HTMLElement>(null);
   const [isLoading, setIsLoading] = React.useState<boolean>(true);
+  const [activeProvider, setActiveProvider] = React.useState<string | null>(null);
   const open = Boolean(anchorEl);
   const isMounted = useMountedState();
 
@@ -73,10 +75,21 @@ export const BaseDonationPage: React.FC<Props> = (props) => {
           setDonations(data);
         }
       });
-      ApiHelper.get("/gateways", "GivingApi").then((data: { publicKey?: string }[]) => {
-        if (data.length && data[0]?.publicKey) {
+      ApiHelper.get("/gateways", "GivingApi").then((data: { publicKey?: string; provider?: string }[]) => {
+        const stripeGateway = data.find(g => g.provider?.toLowerCase() === "stripe" && g.publicKey);
+        const kingdomFundingGateway = data.find(g => g.provider?.toLowerCase() === "kingdomfunding" && g.publicKey);
+
+        const activeGateway = kingdomFundingGateway || stripeGateway;
+
+        if (activeGateway?.publicKey) {
           if (isMounted()) {
-            setStripe(loadStripe(data[0].publicKey));
+            setActiveProvider(activeGateway.provider?.toLowerCase() || null);
+
+            if (activeGateway.provider?.toLowerCase() === "stripe") {
+              setStripe(loadStripe(activeGateway.publicKey));
+            } else {
+              setStripe(null);
+            }
           }
           ApiHelper.get("/paymentmethods/personid/" + props.personId, "GivingApi").then((results: { provider?: string; customerId?: string }[]) => {
             if (!isMounted()) {
@@ -250,15 +263,29 @@ export const BaseDonationPage: React.FC<Props> = (props) => {
   return (
     <>
       {message && <Alert severity="success">{message}</Alert>}
-      <StableDonationForm
-        person={person}
-        customerId={customerId}
-        paymentMethods={appHelperPaymentMethods}
-        stripePromise={stripePromise}
-        donationSuccess={handleDataUpdate}
-        church={props?.church}
-        churchLogo={props?.churchLogo}
-      />
+
+      {/* Show donation forms only for Stripe provider */}
+      {activeProvider === "stripe" && (
+        <StableDonationForm
+          person={person}
+          customerId={customerId}
+          paymentMethods={appHelperPaymentMethods}
+          stripePromise={stripePromise}
+          donationSuccess={handleDataUpdate}
+          church={props?.church}
+          churchLogo={props?.churchLogo}
+        />
+      )}
+
+      {/* Show message for Kingdom Funding - donation forms not yet supported */}
+      {activeProvider === "kingdomfunding" && (
+        <DonationFormKingdomFunding
+          person={person}
+          onDonationSuccess={handleDataUpdate}
+          church={props?.church}
+        />
+      )}
+
       <DisplayBox headerIcon="payments" headerText="Donations" editContent={getEditContent()} data-testid="donations-display-box">
         {getTable()}
       </DisplayBox>

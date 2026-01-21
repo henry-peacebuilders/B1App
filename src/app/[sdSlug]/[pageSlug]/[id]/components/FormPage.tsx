@@ -11,7 +11,7 @@ import { DateHelper } from "@churchapps/apphelper";
 import { ApiHelper } from "@churchapps/apphelper";
 import type { FormInterface } from "@churchapps/helpers";
 import { Container } from "@mui/material";
-import { FormCardPayment } from "@/components/forms/FormCardPayment";
+import { DynamicPaymentForm } from "@/components/forms/DynamicPaymentForm";
 
 interface Props extends WrapperPageProps {
   formId: string;
@@ -38,11 +38,14 @@ export function FormPage(props: Props) {
       ApiHelper.get("/forms/standalone/" + props.formId + "?churchId=" + props.config.church.id, "MembershipApi") as Promise<FormInterface>
     ]);
 
-    // Process gateway response
     const gateways = Array.isArray(gatewayResponse?.gateways) ? gatewayResponse.gateways : [];
     const enabledGateways = gateways.filter((g) => g && g.enabled !== false);
+    const kingdomFundingGateway = enabledGateways.find((g) => g.provider?.toLowerCase() === "kingdomfunding");
     const stripeGateway = enabledGateways.find((g) => g.provider?.toLowerCase() === "stripe");
-    if (stripeGateway?.publicKey) {
+
+    if (kingdomFundingGateway) {
+      setStripePromise(null);
+    } else if (stripeGateway?.publicKey) {
       setStripePromise(loadStripe(stripeGateway.publicKey));
     }
 
@@ -75,7 +78,7 @@ export function FormPage(props: Props) {
       updatedFunction={handleUpdate}
       cancelFunction={() => redirect("/")}
       stripePromise={stripePromise}
-      FormCardPaymentComponent={FormCardPayment}
+      FormCardPaymentComponent={DynamicPaymentForm}
     />
   );
 
