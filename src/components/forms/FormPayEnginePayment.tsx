@@ -61,10 +61,16 @@ export const FormPayEnginePayment = forwardRef((props: Props, ref) => {
     };
 
     const initializePayEngine = (gatewayConfig: any) => {
+        if (!gatewayConfig.publicKey) {
+            console.error("PayEngine publicKey is missing from gateway configuration");
+            setError("Payment gateway is not properly configured (missing public key). Please contact support.");
+            return;
+        }
+
         loadPayengine({
             publicKey: gatewayConfig.publicKey,
-            lightweight: true
         }).then((pe: any) => {
+            console.log("PayEngine loaded successfully");
             payEngineRef.current = pe;
             window.pe = pe;
             setPayEngineReady(true);
@@ -89,11 +95,9 @@ export const FormPayEnginePayment = forwardRef((props: Props, ref) => {
         setError(null);
 
         try {
-            const userData = await ApiHelper.post("/users/loadOrCreate", { userEmail: email, firstName, lastName }, "MembershipApi");
             const personData = { churchId: props.churchId, firstName, lastName, email };
             const person = await ApiHelper.post("/people/loadOrCreate", personData, "MembershipApi");
 
-            // Get PayEngine web component element and call getToken()
             const payEngineElement = document.querySelector("pay-engine") as any;
             if (!payEngineElement) {
                 setIsProcessing(false);
@@ -101,7 +105,6 @@ export const FormPayEnginePayment = forwardRef((props: Props, ref) => {
                 return { paymentSuccessful: false, errors: ["Payment form not found"] as string[] };
             }
 
-            // Call getToken() on the PayEngine web component
             const tokenResponse = await payEngineElement.getToken();
 
             if (tokenResponse.error) {
@@ -113,7 +116,6 @@ export const FormPayEnginePayment = forwardRef((props: Props, ref) => {
 
             const token = tokenResponse.token;
 
-            // Submit payment to backend with token
             const paymentData = {
                 amount: amt,
                 token: token,
@@ -139,12 +141,10 @@ export const FormPayEnginePayment = forwardRef((props: Props, ref) => {
 
             setIsProcessing(false);
 
-            // Handle success states
             if (result?.status === "succeeded") {
                 setError(null);
                 return { paymentSuccessful: true, name: person?.name?.display || "", errors: [] as string[] };
             } else if (result?.status === "pending") {
-                // Payment is pending (e.g., ACH verification)
                 setError(null);
                 return {
                     paymentSuccessful: true,
@@ -155,7 +155,6 @@ export const FormPayEnginePayment = forwardRef((props: Props, ref) => {
                 };
             }
 
-            // Handle decline states
             if (result?.decline_code) {
                 const declineMessage = mapPayEngineDeclineCode(result.decline_code);
                 setError(declineMessage);
@@ -173,7 +172,6 @@ export const FormPayEnginePayment = forwardRef((props: Props, ref) => {
             setIsProcessing(false);
             let errorMsg = "An error occurred while processing your payment.";
 
-            // Map specific PayEngine errors
             if (err?.code) {
                 errorMsg = mapPayEngineErrorCode(err.code);
             } else if (err?.message) {
@@ -294,6 +292,8 @@ export const FormPayEnginePayment = forwardRef((props: Props, ref) => {
                                 "hide-name": true,
                                 "hide-amount": true,
                                 "hide-submit": true,
+                                ...(gateway?.merchantId && { "merchant-id": gateway.merchantId }),
+                                ...(gateway?.merchant_id && { "merchant-id": gateway.merchant_id }),
                             })}
                         </div>
                     ) : (

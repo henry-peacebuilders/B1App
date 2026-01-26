@@ -71,11 +71,17 @@ export const DonationFormKingdomFunding: React.FC<Props> = (props) => {
     };
 
     const initializePayEngine = (gatewayConfig: any) => {
+        if (!gatewayConfig.publicKey) {
+            console.error("PayEngine publicKey is missing from gateway configuration");
+            setError("Payment gateway is not properly configured (missing public key). Please contact support.");
+            return;
+        }
+
         loadPayengine({
             publicKey: gatewayConfig.publicKey,
-            lightweight: true,
         })
             .then((pe: any) => {
+                console.log("PayEngine loaded successfully");
                 payEngineRef.current = pe;
                 window.pe = pe;
                 setPayEngineReady(true);
@@ -83,12 +89,37 @@ export const DonationFormKingdomFunding: React.FC<Props> = (props) => {
 
                 setTimeout(() => {
                     const payEngineElement = document.querySelector("pay-engine") as any;
+                    console.log("pay-engine element found:", payEngineElement);
                     if (payEngineElement) {
+                        const merchantId = gatewayConfig.merchantId || gatewayConfig.merchant_id;
+                        if (merchantId) {
+                            payEngineElement.setAttribute("merchant-id", merchantId);
+                        } else {
+                            console.warn("No merchant ID found in gateway config");
+                        }
+
+                        if (typeof payEngineElement.init === 'function') {
+                            console.log("Calling init() on pay-engine element");
+                            payEngineElement.init();
+                        }
+
+                        if (typeof payEngineElement.render === 'function') {
+                            console.log("Calling render() on pay-engine element");
+                            payEngineElement.render();
+                        }
+
+                        if (typeof payEngineElement.connectedCallback === 'function') {
+                            console.log("Calling connectedCallback() on pay-engine element");
+                            payEngineElement.connectedCallback();
+                        }
+
                         payEngineElement.addEventListener("token", (event: any) => {
                             if (event.detail?.token) {
                                 handleTokenReceived(event.detail.token);
                             }
                         });
+                    } else {
+                        console.error("pay-engine element not found in DOM");
                     }
                 }, 500);
             })
@@ -294,6 +325,8 @@ export const DonationFormKingdomFunding: React.FC<Props> = (props) => {
                                         "hide-email": true,
                                         "hide-name": true,
                                         "hide-amount": true,
+                                        ...(gateway?.merchantId && { "merchant-id": gateway.merchantId }),
+                                        ...(gateway?.merchant_id && { "merchant-id": gateway.merchant_id }),
                                     })}
                                 </Box>
                             ) : (
